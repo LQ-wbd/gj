@@ -1,0 +1,65 @@
+# 工具目录
+
+本站共 **24 个工具**，全部是单独的量身定做页面。每个工具页负责一个具体功能，全部本地处理、不上传。
+
+- 每个功能页的链接格式均为 `/tools/<slug>/`。
+
+## 开发者工具：编解码（4 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| Base64 编解码 | `/tools/base64-codec/` | 文本与 Base64 字符串互转，可切换方向 |
+| Base64URL 编解码 | `/tools/base64url-codec/` | URL 安全的 Base64 编解码 |
+| 二进制编解码 | `/tools/binary-codec/` | 文本与 0/1 二进制串互转，可切换方向 |
+| 文件编辑器 | `/tools/file-editor/` | 打开常见文本文件直接编辑，改完保存下载；未列出的后缀只要是纯文本也能打开 |
+
+## 图片工具（6 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| 二维码生成 | `/tools/qr-generator/` | 文字或网址生成二维码，支持颜色与渐变，下载 PNG |
+| 条码生成 | `/tools/barcode-generator/` | 生成 Code 128、EAN-13、EAN-8、UPC-A 等条码，支持颜色与渐变，下载 PNG |
+| 图片与 Base64 互转 | `/tools/image-base64-codec/` | 图片与 Base64 / Data URL 双向互转，可复制结果或下载图片 |
+| SVG 转 PNG | `/tools/svg-to-png/` | SVG 源码渲染为 PNG 图片，可指定宽高 |
+| 专业图片处理 | `/tools/image-lab/` | 批量处理、尺寸裁切、滤镜与水印，16 种处理模式 |
+| 图片叠放 | `/tools/image-overlay/` | 图一原尺寸居中叠放到图二上面，不缩放、不拉伸，导出 PNG |
+
+## PDF 工具（5 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| 合并 PDF | `/tools/pdf-merge/` | 合并 2–20 个 PDF 文件，按选择顺序输出 |
+| 页面整理 | `/tools/pdf-page-editor/` | 重排、删除、旋转 PDF 页面，按页码顺序输出 |
+| PDF 与图片互转 | `/tools/pdf-image-codec/` | PDF 页面渲染为 PNG 并打包下载，或多张图片合并生成一个 PDF |
+| PDF 提取文字 | `/tools/pdf-to-text/` | 提取 PDF 全部页面的文字，可复制 |
+| PDF 拆分 | `/tools/pdf-split/` | 按页把一个 PDF 拆成多个 PDF 并打包下载 |
+
+## 文档转换（3 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| Word 转文本 | `/tools/docx-to-text/` | DOCX 文档提取为纯文本，可复制 |
+| Markdown 转 HTML | `/tools/markdown-to-html/` | Markdown 渲染为 HTML，可复制代码 |
+| TXT 转 PDF | `/tools/txt-to-pdf/` | 纯文本生成 PDF 并下载 |
+
+## 表格工具（3 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| JSON 与 Excel 互转 | `/tools/json-excel-codec/` | JSON 对象数组与 XLSX 工作表双向互转 |
+| Excel 转 HTML 表格 | `/tools/excel-to-html/` | XLSX 工作表转换成 HTML 表格 |
+| CSV 与 Excel 互转 | `/tools/csv-excel-codec/` | CSV 表格与 XLSX 工作表双向互转 |
+
+## 安全与生成器（3 页）
+
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| 随机密码 | `/tools/password-gen/` | 按长度与字符集生成高强度随机密码 |
+| 批量 UUID | `/tools/uuid-bulk/` | 一次生成多个 UUID，可指定数量与版本 |
+| 密钥对生成 | `/tools/keypair-gen/` | 本地生成 RSA/ECDSA/Ed25519/ECDH/X25519 密钥对，PEM 格式可复制与下载 |
+
+## 搜索直达
+
+首页打开就是全部工具：搜索框输入关键词直达目标工具；也可以用 `?q=` 参数把内容带进工具页，打开后直接处理。
+
+- 纯 Base64 → Base64 编解码（`/tools/base64-codec/?q=…`）

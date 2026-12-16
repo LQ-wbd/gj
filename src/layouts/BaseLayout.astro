@@ -1,0 +1,156 @@
+---
+const { title = 'AiMiの工具箱 · 实用在线工具', description = '免费、快速、注重隐私的在线工具集合。' } = Astro.props;
+import '../styles/global.css';
+import { tools } from '../data/tools';
+const categories = [...new Set(tools.map(t => t.category))];
+const groups = categories.map(cat => ({ category: cat, items: tools.filter(t => t.category === cat) }));
+const toolsJson = JSON.stringify(tools.map(t => ({ slug: t.slug, name: t.name, category: t.category, description: t.description })));
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#fde68a" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" type="image/x-icon" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+    <script is:inline>
+      try { var t = localStorage.getItem('gj-theme'); if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="AiMiの工具箱首页"><span class="brand-mark">✦</span><span>AiMiの工具箱<span class="brand-sub">SMART UTILITY HUB</span></span></a>
+      <nav aria-label="工具分类">
+        {groups.map(g => (
+          <div class="nav-drop">
+            <button type="button" aria-haspopup="true" aria-expanded="false">{g.category} ▾</button>
+            <div class="nav-drop-panel">
+              <span class="nav-cat">{g.category}</span>
+              {g.items.map(t => <a href={`/tools/${t.slug}/`}>{t.name}</a>)}
+            </div>
+          </div>
+        ))}
+      </nav>
+      <div class="top-search">
+        <input id="tool-search" type="search" placeholder="试试快速导航" autocomplete="off" aria-label="搜索工具" />
+        <div class="top-suggest" id="top-suggest" hidden></div>
+      </div>
+      <a class="feedback-btn" href="/about/">关于工具</a>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色模式">◐ 深色</button>
+      <button id="nav-menu-btn" class="nav-menu-btn" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </header>
+    <div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+      <div class="mobile-menu-head">
+        <a class="brand" href="/" aria-label="AiMiの工具箱首页"><span class="brand-mark">✦</span><span>AiMiの工具箱</span></a>
+        <button id="menu-close-btn" class="menu-close-btn" type="button" aria-label="关闭菜单">✕</button>
+      </div>
+      <div class="menu-search-slot" id="menu-search-slot"></div>
+      <div class="menu-cats">
+        {groups.map((g) => (
+          <div class="menu-cat">
+            <button type="button" class="menu-cat-btn" aria-expanded="false"><span>{g.category}</span><span class="menu-cat-arrow">▾</span></button>
+            <div class="menu-cat-panel">
+              {g.items.map(t => <a href={`/tools/${t.slug}/`}>{t.name}</a>)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <a class="menu-about-btn" href="/about/">关于工具</a>
+    </div>
+    <main><slot /></main>
+    <footer><div class="footer-inner"><strong>AiMiの工具箱</strong><span>全部本地处理，不上传 · 免费使用</span><span>请勿将此站点用于违法用途。</span></div></footer>
+    <script is:inline define:vars={{ toolsJson }}>
+      (function () {
+        var btn = document.getElementById('theme-toggle');
+        if (btn) {
+          function sync() { var dark = document.documentElement.getAttribute('data-theme') === 'dark'; btn.textContent = dark ? '◑ 浅色' : '◐ 深色'; }
+          btn.addEventListener('click', function () {
+            var dark = document.documentElement.getAttribute('data-theme') !== 'dark';
+            document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+            try { localStorage.setItem('gj-theme', dark ? 'dark' : 'light'); } catch (e) {}
+            sync();
+          });
+          sync();
+        }
+        document.querySelectorAll('.nav-drop').forEach(function (drop) {
+          var button = drop.querySelector('button');
+          button.addEventListener('click', function (e) { if (e.detail !== 0) button.blur(); });
+          drop.addEventListener('mouseenter', function () { button.setAttribute('aria-expanded', 'true'); });
+          drop.addEventListener('mouseleave', function () { button.setAttribute('aria-expanded', 'false'); });
+        });
+        var menuBtn = document.getElementById('nav-menu-btn');
+        var mobileMenu = document.getElementById('mobile-menu');
+        var menuCloseBtn = document.getElementById('menu-close-btn');
+        function setMenu(open) {
+          if (!mobileMenu || !menuBtn) return;
+          mobileMenu.classList.toggle('open', open);
+          mobileMenu.setAttribute('aria-hidden', open ? 'false' : 'true');
+          menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          document.body.style.overflow = open ? 'hidden' : '';
+        }
+        if (menuBtn) menuBtn.addEventListener('click', function (e) { e.stopPropagation(); setMenu(!mobileMenu.classList.contains('open')); });
+        if (menuCloseBtn) menuCloseBtn.addEventListener('click', function () { setMenu(false); });
+        document.querySelectorAll('.menu-cat-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var cat = btn.parentElement;
+            var wasOpen = cat.classList.contains('open');
+            document.querySelectorAll('.menu-cat.open').forEach(function (c) { c.classList.remove('open'); c.querySelector('.menu-cat-btn').setAttribute('aria-expanded', 'false'); });
+            if (!wasOpen) { cat.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); }
+          });
+        });
+        var topSearch = document.querySelector('.top-search');
+        var menuSearchSlot = document.getElementById('menu-search-slot');
+        var feedbackBtn = document.querySelector('.feedback-btn');
+        var topbarEl = document.querySelector('.topbar');
+        var mqMobile = window.matchMedia('(max-width: 760px)');
+        function placeSearch() {
+          if (!topSearch || !menuSearchSlot) return;
+          if (mqMobile.matches) { if (topSearch.parentElement !== menuSearchSlot) menuSearchSlot.appendChild(topSearch); }
+          else if (topbarEl && feedbackBtn && topSearch.parentElement !== topbarEl) topbarEl.insertBefore(topSearch, feedbackBtn);
+        }
+        if (mqMobile.addEventListener) mqMobile.addEventListener('change', placeSearch);
+        else if (mqMobile.addListener) mqMobile.addListener(placeSearch);
+        placeSearch();
+        document.addEventListener('click', function (e) {
+          if (mobileMenu && mobileMenu.classList.contains('open') && !mobileMenu.contains(e.target) && e.target !== menuBtn && !(menuBtn && menuBtn.contains(e.target))) setMenu(false);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+            setMenu(false);
+            hideSuggest();
+          }
+        });
+        var tools = [];
+        try { tools = JSON.parse(toolsJson || '[]'); } catch (e) { tools = []; }
+        var search = document.getElementById('tool-search');
+        var suggest = document.getElementById('top-suggest');
+        function hideSuggest() { if (suggest) { suggest.hidden = true; suggest.classList.remove('open'); } }
+        function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        if (search && suggest) {
+          search.addEventListener('input', function () {
+            var q = (search.value || '').trim().toLowerCase();
+            if (!q) { hideSuggest(); return; }
+            var hits = tools.filter(function (t) { return (t.name + ' ' + t.description + ' ' + t.category + ' ' + t.slug).toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
+            if (!hits.length) { suggest.innerHTML = '<span class="suggest-empty">没有找到匹配的工具</span>'; }
+            else {
+              suggest.innerHTML = hits.map(function (t, i) { return '<a href="/tools/' + t.slug + '/"' + (i === 0 ? ' class="is-active"' : '') + '>' + esc(t.name) + '<small>' + esc(t.category) + ' · ' + esc(t.description) + '</small></a>'; }).join('');
+            }
+            suggest.hidden = false; suggest.classList.add('open');
+          });
+          search.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              var first = suggest.querySelector('a');
+              if (first) { e.preventDefault(); window.location.href = first.getAttribute('href'); }
+            }
+          });
+          search.addEventListener('blur', function () { setTimeout(hideSuggest, 150); });
+          search.addEventListener('focus', function () { if (search.value) search.dispatchEvent(new Event('input')); });
+        }
+      })();
+    </script>
+  </body>
+</html>

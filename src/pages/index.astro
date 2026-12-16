@@ -1,0 +1,96 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { tools } from '../data/tools';
+const categories = [...new Set(tools.map(t => t.category))];
+const groups = categories.map(cat => ({ category: cat, items: tools.filter(t => t.category === cat) }));
+
+const visualGroup = groups.find(g => g.category === '图片工具');
+const otherGroups = groups.filter(g => g.category !== '图片工具');
+const keywords: Record<string, string> = {
+  'base64-codec': 'Base64编码、Base64解码、文本互转',
+  'base64url-codec': 'Base64URL编码、Base64URL解码、URL安全',
+  'binary-codec': '二进制编码、二进制解码、0/1互转',
+  'file-editor': '文件编辑器、文本编辑、保存下载',
+  'password-gen': '随机密码生成、密码生成器、高强度密码',
+  'uuid-bulk': 'UUID生成、批量UUID、UUID v4',
+  'keypair-gen': '密钥对生成、RSA、ECDSA、Ed25519、PEM',
+  'qr-generator': '二维码生成、QR Code、PNG下载',
+  'barcode-generator': '条码生成、Code 128、EAN、UPC、PNG下载',
+  'image-base64-codec': '图片转Base64、Base64转图片、Data URL',
+  'svg-to-png': 'SVG转PNG、图片转换、指定宽高',
+  'image-lab': '图片处理、批量处理、裁切、滤镜、水印',
+  'image-overlay': '图片叠放、双图叠加、居中叠放、原尺寸叠加',
+  'pdf-merge': 'PDF合并、合并PDF、多文件',
+  'pdf-page-editor': 'PDF页面整理、重排、删除、旋转',
+  'pdf-image-codec': 'PDF转图片、图片转PDF、双向互转',
+  'pdf-to-text': 'PDF提取文字、PDF转文本、复制下载',
+  'pdf-split': 'PDF拆分、按页拆分、打包下载',
+  'docx-to-text': 'Word转文本、DOCX、提取文字',
+  'markdown-to-html': 'Markdown转HTML、预览、复制下载',
+  'txt-to-pdf': 'TXT转PDF、文本生成PDF、A4',
+  'json-excel-codec': 'JSON转Excel、Excel转JSON、XLSX互转',
+  'excel-to-html': 'Excel转HTML表格、XLSX、工作表',
+  'csv-excel-codec': 'CSV转Excel、Excel转CSV、XLSX互转',
+};
+---
+<BaseLayout title="AiMiの工具箱 — 在线工具" description="量身定做的单功能工具：搜索直达，编解码、图片、安全、PDF、文档、表格，全部本地处理。">
+  <section class="page-head">
+    <h1>AiMiの工具箱</h1>
+    <p>编解码、图片、安全、PDF、文档、表格——搜索直达，全部在浏览器本地处理，不上传。共 {tools.length} 个工具。</p>
+  </section>
+
+  <section class="tool-table-wrap" id="all-tools">
+    <div class="section-heading"><div><span class="eyebrow">ALL TOOLS</span><h2>全部工具</h2></div><span class="muted" id="result-count">共 {tools.length} 个工具</span></div>
+    <div class="empty-state" id="empty-state" hidden>没有找到匹配的工具，试试其他关键词。</div>
+    <div class="tool-table-card">
+      <table class="tool-table">
+        <thead><tr><th>Tool Name</th><th>Description</th><th>url</th></tr></thead>
+        <tbody>
+          {visualGroup && <tr class="group-row" id="visual"><td colspan="3">图片处理</td></tr>}
+          {visualGroup && visualGroup.items.map(t => <tr class="tool-row" data-search={`${t.name} ${t.description} ${t.category} ${t.slug} ${keywords[t.slug] || ''}`} data-slug={t.slug}>
+            <td class="col-name"><a href={`/tools/${t.slug}/`}>{t.name}</a></td>
+            <td class="col-desc">{keywords[t.slug] || t.description}</td>
+            <td class="col-url">https://工具.肏.top/tools/{t.slug}/</td>
+          </tr>)}
+          {otherGroups.map(g => [<tr class="group-row"><td colspan="3">{g.category}</td></tr>, ...g.items.map(t => <tr class="tool-row" data-search={`${t.name} ${t.description} ${t.category} ${t.slug} ${keywords[t.slug] || ''}`} data-slug={t.slug}>
+            <td class="col-name"><a href={`/tools/${t.slug}/`}>{t.name}</a></td>
+            <td class="col-desc">{keywords[t.slug] || t.description}</td>
+            <td class="col-url">https://工具.肏.top/tools/{t.slug}/</td>
+          </tr>)])}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="explore">
+    <div class="explore-card">
+      <div class="explore-head">深入探索</div>
+      <a class="explore-row" href="/about/"><span>关于本站</span><span>›</span></a>
+      <a class="explore-row" href="/#all-tools"><span>全部工具</span><span>›</span></a>
+      <a class="explore-row" href="/#visual"><span>图片处理</span><span>›</span></a>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+
+      var search = document.querySelector('#tool-search');
+      var cards = Array.prototype.slice.call(document.querySelectorAll('[data-search]'));
+      var count = document.querySelector('#result-count');
+      var empty = document.querySelector('#empty-state');
+      function doSearch() {
+        var q = (search.value || '').trim().toLowerCase(); var visible = 0;
+        cards.forEach(function (card) { var show = !q || card.dataset.search.toLowerCase().indexOf(q) >= 0; card.hidden = !show; if (show) visible++; });
+        document.querySelectorAll('.group-row').forEach(function (row) {
+          if (!q) { row.hidden = false; return; }
+          var next = row.nextElementSibling, anyVisible = false;
+          while (next && !next.classList.contains('group-row')) { if (!next.hidden) { anyVisible = true; break; } next = next.nextElementSibling; }
+          row.hidden = !anyVisible;
+        });
+        count.textContent = q ? '找到 ' + visible + ' 个工具' : '共 ' + cards.length + ' 个工具';
+        empty.hidden = visible > 0;
+      }
+      search && search.addEventListener('input', doSearch);
+    })();
+  </script>
+</BaseLayout>

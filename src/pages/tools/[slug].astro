@@ -1,0 +1,837 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { tools } from '../../data/tools';
+export function getStaticPaths() {
+  return tools.map(tool => ({ params: { slug: tool.slug }, props: { tool } }));
+}
+const { tool } = Astro.props;
+const isBarcode = tool.operation === 'qr-generator' || tool.operation === 'barcode-generator';
+
+const FILE_OPS = ['image-base64-codec','svg-to-png','image-lab','image-overlay','pdf-merge','pdf-page-editor','pdf-image-codec','pdf-to-text','pdf-split','json-excel-codec','excel-to-html','csv-excel-codec','docx-to-text','markdown-to-html','txt-to-pdf','file-editor'];
+const isFileTool = FILE_OPS.includes(tool.operation);
+const showGeneric = !isBarcode && !isFileTool;
+const op = tool.operation;
+const sameCat = tools.filter(t => t.slug !== tool.slug && t.category === tool.category);
+const related = [...sameCat, ...tools.filter(t => t.slug !== tool.slug && t.category !== tool.category)].slice(0, 3);
+
+const hideControls = ['uuid-bulk'].includes(op);
+
+const NO_OUTPUT_OPS = ['hash-sha256','hash-sha1','hash-sha512','hmac-sha256','jwt-decode','url-parse','querystring-parse','querystring-build','unicode-inspect','password-strength'];
+const HINTS: Record<string, string> = {
+  'password-gen': '拖动滑块调长度，勾选字符集，生成 5 条随机密码。',
+  'uuid-bulk': '拖动滑块选数量，批量生成 UUID，可下载或一键复制。',
+  'keypair-gen': '选密钥类型，点生成，公钥私钥以 PEM 格式呈现，可复制与下载；私钥只留在本页。',
+  'image-base64-codec': '图片与 Base64 双向互转：选图转 Data URL，或粘贴 Base64 解码预览下载。',
+  'svg-to-png': '粘贴 SVG 源码，指定宽高后渲染为 PNG。',
+  'image-lab': '批量导入图片，选处理模式调参数，逐张下载结果。',
+  'image-overlay': '选图一（上层）和图二（下层），图一按原尺寸居中叠放到图二上面，不缩放、不拉伸。',
+  'pdf-merge': '选 2–20 个 PDF，按顺序合并成一个。',
+  'pdf-page-editor': '选一个 PDF，填页码顺序重排、删除、旋转页面。',
+  'pdf-image-codec': 'PDF 与图片双向互转：选 PDF 渲染 PNG 打包下载，或选图片合成 PDF。',
+  'pdf-to-text': '选一个 PDF，按页提取文字，可复制或下载 .txt。',
+  'pdf-split': '选一个 PDF，填页码范围拆成多个 PDF，可逐个下载或打包 ZIP。',
+  'docx-to-text': '选一个 .docx 文件，提取纯文本，可复制或下载 .txt。',
+  'markdown-to-html': '粘贴或上传 Markdown，左侧源码、右侧渲染预览，可复制 HTML 或下载 .html。',
+  'txt-to-pdf': '粘贴或上传纯文本，生成 A4 PDF 下载，中文正常显示，单次最多 200 页。',
+  'file-editor': '打开文本文件直接编辑，改完点保存下载；未列出的后缀只要是纯文本也能打开。',
+  'csv-excel-codec': 'CSV 与 Excel 双向互转：选 XLSX 文件转 CSV，或选 CSV 文件生成 XLSX。',
+  'json-excel-codec': 'JSON 与 Excel 双向互转：选 XLSX 文件转 JSON，或粘贴 JSON 对象数组生成 XLSX。',
+  'excel-to-html': '选 XLSX 文件，选工作表后转 HTML 表格。',
+};
+
+const CODEC_INFO: Record<string, string> = {
+  'base64-codec': 'BASE64 · RFC 4648', 'base64url-codec': 'BASE64URL · RFC 4648', 'binary-codec': '二进制 · 每字节 8 位',
+};
+---
+<BaseLayout title={`${tool.name} - AiMiの工具箱`} description={tool.description}>
+  <div class="tool-page" data-slug={tool.slug}>
+    <div class="breadcrumbs"><a href="/">首页</a><span>/</span><a href="/#all-tools">全部工具</a><span>/</span><span>{tool.name}</span></div>
+    <section class="tool-intro">
+      <a class="back-link" href="/">← 返回 AiMiの工具箱</a>
+      <span class="eyebrow">{tool.category}</span>
+      <h1>{tool.name}</h1>
+      <p>{tool.description}</p>
+      <div class="tool-chips">
+        <span>本地处理 · 不上传</span><span>Ctrl / ⌘ + Enter 运行</span>
+      </div>
+    </section>
+
+    {isBarcode && <section id="barcode-workbench" class="workbench barcode-workbench" data-barcode-operation={tool.operation} style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">▦</span><div><strong>{tool.operation === 'qr-generator' ? '二维码生成' : '条码生成'}</strong><small>浏览器本地生成，支持前景色与渐变</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>{tool.operation === 'qr-generator' ? '二维码生成' : '条码生成'}</strong></div><span class="privacy-label">浏览器本地生成</span></div>
+      {tool.operation === 'barcode-generator' && <div><label class="field-label" for="barcode-type">条码标准</label><select id="barcode-type"><option value="code128">Code 128（通用）</option><option value="code39">Code 39</option><option value="ean13">EAN-13（13 位商品码）</option><option value="ean8">EAN-8（8 位商品码）</option><option value="upca">UPC-A（12 位商品码）</option><option value="itf14">ITF-14（14 位物流码）</option></select></div>}
+      <label class="field-label" for="barcode-text">编码内容</label>
+      <textarea id="barcode-text" rows="4" spellcheck="false" placeholder="输入网址、文本或符合所选标准的条码数字"></textarea>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0">
+        <label>缩放倍率 <input id="barcode-scale" type="number" min="1" max="10" value="3" /></label>
+        <label>边距 <input id="barcode-padding" type="number" min="0" max="30" value="10" /></label>
+        {tool.operation === 'barcode-generator' && <div><label>条码高度（毫米） <input id="barcode-height" type="number" min="5" max="100" value="15" /></label></div>}
+        <label>前景色 <input id="barcode-foreground" type="color" value="#000000" /></label>
+        <label>背景色 <input id="barcode-background" type="color" value="#ffffff" /></label>
+      </div>
+      {tool.operation === 'barcode-generator' && <div><label><input id="barcode-human-readable" type="checkbox" checked /> 显示可读数字</label></div>}
+      <div class="gradient-controls">
+        <label class="param-field">前景模式 <select id="gradient-mode"><option value="solid">纯色</option><option value="gradient" selected>渐变</option></select></label>
+        <label class="param-field">渐变起始色 <input id="gradient-from" type="color" value="#3A87FE" /></label>
+        <label class="param-field">渐变结束色 <input id="gradient-to" type="color" value="#FF6250" /></label>
+        <label class="param-field">渐变格式 <select id="gradient-type"><option value="linear-x">线性横向</option><option value="linear-y">线性纵向</option><option value="linear-diag" selected>线性对角（左上→右下）</option><option value="linear-diag2">线性对角（右上→左下）</option><option value="radial">径向（中心向外）</option><option value="conic">锥形（中心旋转）</option></select></label>
+      </div>
+      <div id="gradient-preview" class="gradient-preview" title="渐变预览"></div>
+      <div class="action-row" style="margin-top:16px"><button id="barcode-generate" class="primary-button" type="button">生成</button><button id="barcode-download" class="secondary-button" type="button" disabled>下载 PNG</button><button id="barcode-reset" class="secondary-button" type="button">重置</button></div>
+      <div style="margin-top:18px;overflow:auto;text-align:center"><canvas id="barcode-canvas" hidden style="max-width:100%;height:auto"></canvas></div>
+      <p id="barcode-status" role="status">生成在本地完成；条码数字格式会按所选标准校验。</p>
+    </section>}
+
+    {isFileTool && HINTS[op] && <p class="bespoke-hint">{HINTS[op]}</p>}
+
+    {['image-base64-codec','svg-to-png','image-overlay'].includes(op) && <section id="media-workbench" class="workbench media-workbench" data-media-operation={op} style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">⇄</span><div><strong>{op === 'image-base64-codec' ? '图片与 Base64 互转' : op === 'svg-to-png' ? 'SVG 转 PNG' : '图片叠放'}</strong><small>{op === 'image-overlay' ? '图一原尺寸居中叠放到图二上面，不缩放、不拉伸，本地浏览器处理' : '图片与 Base64、SVG 与 PNG 互转，本地浏览器处理'}</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>{op === 'image-base64-codec' ? '图片与 Base64 互转' : op === 'svg-to-png' ? 'SVG 转 PNG' : '图片叠放'}</strong></div><span class="privacy-label">本地浏览器处理</span></div>
+      {op === 'image-base64-codec' && <div class="bp-hash-switch" role="group" aria-label="切换互转方向">
+        <input id="media-direction" type="hidden" value="encode" />
+        <button type="button" class="bp-chip is-active" data-media-dir="encode">图片→Base64</button>
+        <button type="button" class="bp-chip" data-media-dir="decode">Base64→图片</button>
+      </div>}
+      {op === 'image-base64-codec' && <div id="media-panel-encode">
+        <label class="field-label" for="media-image-file">选择图片（PNG / JPEG / WebP / GIF / AVIF，最大 20 MB）</label>
+        <input id="media-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" />
+        <div class="action-row"><button id="media-convert-encode" class="primary-button" type="button">转换为 Base64</button><button id="media-clear-encode" class="secondary-button" type="button">清空</button></div>
+        <label class="field-label" for="media-base64-output">Data URL 结果</label><textarea id="media-base64-output" rows="8" readonly spellcheck="false"></textarea>
+        <button id="media-copy" class="secondary-button" type="button">复制结果</button>
+      </div>}
+      {op === 'image-base64-codec' && <div id="media-panel-decode" hidden>
+        <label class="field-label" for="media-base64-input">Base64 或 Data URL</label><textarea id="media-base64-input" rows="7" spellcheck="false" placeholder="粘贴 data:image/png;base64,... 或纯 Base64"></textarea>
+        <label class="field-label" for="media-mime">纯 Base64 的图片格式</label><select id="media-mime"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option><option value="image/gif">GIF</option><option value="image/avif">AVIF</option></select>
+        <div class="action-row"><button id="media-convert-decode" class="primary-button" type="button">解码预览</button><button id="media-download-decode" class="secondary-button" type="button" disabled>下载图片</button><button id="media-clear-decode" class="secondary-button" type="button">清空</button></div>
+        <img id="media-image-preview" alt="Base64 解码后的图片预览" style="display:block;max-width:100%;max-height:600px;margin:16px auto" />
+      </div>}
+      {op === 'svg-to-png' && <div>
+        <label class="field-label" for="media-svg-input">SVG 源码</label><textarea id="media-svg-input" rows="9" spellcheck="false" placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;300&quot; height=&quot;100&quot;><rect width=&quot;300&quot; height=&quot;100&quot; fill=&quot;#4263eb&quot;/></svg>"></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin:12px 0"><label>宽度 px <input id="media-svg-width" type="number" min="1" max="4096" value="600" /></label><label>高度 px <input id="media-svg-height" type="number" min="1" max="4096" value="300" /></label></div>
+        <div class="action-row"><button id="media-convert" class="primary-button" type="button">渲染 PNG</button><button id="media-download" class="secondary-button" type="button" disabled>下载 PNG</button><button id="media-clear" class="secondary-button" type="button">清空</button></div>
+        <canvas id="media-svg-canvas" hidden style="max-width:100%;height:auto;margin:16px auto"></canvas>
+      </div>}
+      {op === 'image-overlay' && <div>
+        <label class="field-label" for="overlay-top-file">图一（上层，叠在上面，PNG / JPEG / WebP / GIF / AVIF，最大 25 MB）</label>
+        <input id="overlay-top-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" />
+        <p id="overlay-top-info" class="muted">尚未选择图一</p>
+        <label class="field-label" for="overlay-base-file">图二（下层底图，输出尺寸与图二相同，PNG / JPEG / WebP / GIF / AVIF，最大 25 MB）</label>
+        <input id="overlay-base-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" />
+        <p id="overlay-base-info" class="muted">尚未选择图二</p>
+        <p class="muted">两张图都按原始像素尺寸绘制：不缩放、不拉伸，图一居中叠放；图一比图二大的部分会被裁掉。导出为无损 PNG，不压缩清晰度。预览只是缩小显示，下载的图是原始尺寸。</p>
+        <div class="action-row"><button id="overlay-generate" class="primary-button" type="button">生成叠放图</button><button id="overlay-download" class="secondary-button" type="button" disabled>下载 PNG</button><button id="overlay-clear" class="secondary-button" type="button">清空</button></div>
+        <div style="margin-top:18px;overflow:auto;text-align:center"><canvas id="overlay-canvas" hidden style="max-width:100%;height:auto"></canvas></div>
+      </div>}
+      <p id="media-status" role="status">{op === 'image-overlay' ? '选择图一和图二后自动生成叠放图。图片不会主动上传到服务器。' : '选择文件或输入内容开始转换。数据不会主动上传到服务器。'}</p>
+    </section>}
+
+    {op === 'image-lab' && <section id="image-lab-workbench" class="workbench image-lab-workbench" data-image-slug="image-size" style="display:block">
+      <div class="bp-section-head" style="padding:16px 22px 0"><span class="bp-section-icon">▧</span><div><strong>专业图片处理</strong><small>批量处理、尺寸裁切、滤镜与水印，100% 浏览器本地处理</small></div></div>
+      <div class="image-lab-top">
+        <div><span class="status-dot"></span><strong>专业图片处理</strong><span class="image-lab-local">100% 浏览器本地处理</span></div>
+        <span class="image-lab-hint">支持 PNG、JPG、WebP、GIF、AVIF 等常见图片</span>
+      </div>
+      <div style="padding:16px 22px 0">
+        <label class="field-label" for="lab-smart-mode" style="margin-top:0">处理模式（切换后按该模式处理，支持尺寸、旋转、亮度、滤镜、水印等）</label>
+        <select id="lab-smart-mode" class="text-operation-select" data-mode-param="labmode"><option value="image-size">尺寸与裁切</option><option value="image-transform">旋转与翻转</option><option value="image-brightness">亮度调整</option><option value="image-contrast">对比度调整</option><option value="image-saturation">饱和度调整</option><option value="image-grayscale">灰度转换</option><option value="image-sepia">棕褐色效果</option><option value="image-blur">图片模糊</option><option value="image-sharpen">图像锐化</option><option value="image-pixelate">图片像素化</option><option value="image-watermark-tile">平铺水印</option><option value="image-corner-mark">角落水印</option><option value="image-rounded-corners">圆角图片</option><option value="image-quality">图片质量压缩</option><option value="png-to-jpg">PNG 转 JPG</option><option value="jpg-to-webp">JPG 转 WebP</option></select>
+      </div>
+      <div class="image-lab-layout">
+        <aside class="image-lab-sidebar">
+          <div class="image-lab-section-title"><span>01</span><div><strong>导入图片</strong><small>单张或批量选择</small></div></div>
+          <label class="image-dropzone" id="lab-dropzone" for="lab-files">
+            <span class="image-drop-icon">＋</span><strong>点击选择或拖放图片</strong><small>最多 100 张 · 单张建议不超过 25 MB</small>
+            <input id="lab-files" type="file" accept="image/*" multiple />
+          </label>
+          <div id="lab-file-list" class="image-file-list"><span class="image-empty">尚未添加图片</span></div>
+          <div class="image-lab-divider"></div>
+          <div class="image-lab-section-title"><span>02</span><div><strong>调整参数</strong><small>根据当前工具显示相关选项</small></div></div>
+          <div class="image-settings">
+            <label data-setting="amount" class="image-range-setting"><span id="lab-amount-label">处理强度</span><output id="lab-amount-value">100</output><div class="image-range-control"><input id="lab-amount" type="range" min="0" max="200" value="100" /><div class="image-range-number"><input id="lab-amount-number" type="number" min="0" max="200" value="100" aria-label="精确输入处理数值" /><span class="image-range-unit" id="lab-amount-unit">%</span></div></div></label>
+            <label data-setting="color"><span>目标颜色</span><input id="lab-color" type="color" value="#ffffff" /></label>
+            <label data-setting="transform-mode">变换方式<select id="lab-transform-mode"><option value="rotate">旋转</option><option value="horizontal">水平翻转</option><option value="vertical">垂直翻转</option></select></label>
+            <label data-setting="size-mode">尺寸操作<select id="lab-size-mode"><option value="resize">调整尺寸</option><option value="crop">裁切图片</option><option value="scale-up">按比例放大</option><option value="scale-down">按比例缩小</option></select></label>
+            <label data-setting="angle">旋转角度（度）<input id="lab-angle" type="number" min="-3600" max="3600" step="1" value="90" /></label>
+            <label data-setting="radius"><span id="lab-radius-label">圆角半径</span><input id="lab-radius" type="number" min="0" max="2000" value="40" /></label>
+            <label data-setting="text">水印文字<input id="lab-text" type="text" maxlength="80" value="请勿盗用" /></label>
+            <label data-setting="opacity" class="image-range-setting"><span>水印透明度</span><output id="lab-opacity-value">68%</output><div class="image-range-control"><input id="lab-opacity" type="range" min="0" max="100" value="68" /><div class="image-range-number"><input id="lab-opacity-number" type="number" min="0" max="100" value="68" aria-label="精确输入水印透明度" /><span class="image-range-unit">%</span></div></div></label>
+            <div class="image-dimensions" data-setting="dimensions"><label>输出宽度（px）<input id="lab-width" type="number" min="0" max="8192" value="0" /></label><label>输出高度（px）<input id="lab-height" type="number" min="0" max="8192" value="0" /></label></div>
+            <div class="image-dimensions" data-setting="crop-region" hidden><label>裁切起点 X（%）<input id="lab-crop-x" type="number" min="0" max="99" step="any" value="0" /></label><label>裁切起点 Y（%）<input id="lab-crop-y" type="number" min="0" max="99" step="any" value="0" /></label><label>裁切宽度（%）<input id="lab-crop-width" type="number" min="1" max="100" step="any" value="100" /></label><label>裁切高度（%）<input id="lab-crop-height" type="number" min="1" max="100" step="any" value="100" /></label><div class="image-center-crop"><label>居中保留（%）<input id="lab-center-keep" type="number" min="1" max="100" step="any" value="80" /></label><button id="lab-center-crop" class="secondary-button" type="button">居中裁切</button></div></div>
+            <label data-setting="ratio-lock" hidden class="image-ratio-lock"><input id="lab-ratio-lock" type="checkbox" checked /> 保持裁切区域比例</label>
+            <label data-setting="fit-mode" hidden>尺寸适配方式<select id="lab-fit-mode"><option value="contain">完整显示（留白）</option><option value="cover">填满尺寸（自动裁边）</option><option value="stretch">拉伸至指定尺寸</option></select></label>
+            <div class="image-source-info" id="lab-source-info" data-setting="source-info" hidden>原图尺寸：等待读取</div>
+            <label data-setting="mode">算法 / 排列方向<select id="lab-mode"><option value="709">BT.709 灰度 / 横向</option><option value="601">BT.601 灰度</option><option value="average">平均灰度</option></select></label>
+            <label data-setting="format">导出格式<select id="lab-format"><option value="image/png">PNG · 无损</option><option value="image/jpeg">JPEG · 通用</option><option value="image/webp">WebP · 高压缩</option></select></label>
+          </div>
+          <div class="image-lab-actions"><button id="lab-process" class="primary-button" type="button">应用处理 <span>→</span></button><button id="lab-reset" class="secondary-button" type="button">重置</button></div>
+          <p class="image-privacy-note">🔒 图片只在当前设备处理，不会主动上传。大图会限制在约 1600 万像素以内以避免浏览器内存不足。</p>
+        </aside>
+        <div class="image-lab-workspace">
+          <div class="image-preview-head"><div><strong>处理结果</strong><span id="lab-preview-count">等待导入图片</span></div><button id="lab-download" class="primary-button" type="button" disabled>下载首张结果</button></div>
+          <div id="lab-status" class="image-lab-status" role="status">先添加图片，再调整参数并点击“应用处理”。</div>
+          <div id="lab-preview" class="image-result-grid"><div class="image-preview-placeholder"><span>▧</span><strong>结果列表</strong><small>处理完成后显示尺寸、文件大小和逐张下载入口</small></div></div>
+          <div class="image-output-note">导出提示：透明背景建议选择 PNG；照片可选择 JPEG 或 WebP。批量文件可逐张下载，避免浏览器拦截多个下载。</div>
+        </div>
+      </div>
+    </section>}
+
+    {['pdf-merge','pdf-page-editor'].includes(op) && <section id="pdf-workbench" class="workbench pdf-workbench" data-pdf-operation={op} style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">⧉</span><div><strong>{op === 'pdf-merge' ? '合并 PDF' : '页面整理'}</strong><small>合并多个 PDF，或重排、删除、旋转页面，文件在浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>{op === 'pdf-merge' ? '合并 PDF' : '页面整理'}</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      {op === 'pdf-page-editor' && <div>
+        <label class="field-label" for="pdf-file">选择 PDF 文件（最大 80 MB）</label><input id="pdf-file" type="file" accept="application/pdf,.pdf" />
+        <label class="field-label" for="pdf-page-order">输出页码顺序 / 保留页码</label><input id="pdf-page-order" type="text" placeholder="留空保留全部；例如 3,1,2-4 表示按该顺序输出" />
+        <label class="field-label" for="pdf-rotation">输出页面旋转角度</label><select id="pdf-rotation"><option value="0">不旋转</option><option value="90">顺时针 90°</option><option value="180">180°</option><option value="270">顺时针 270°</option></select>
+        <p class="muted">页码从 1 开始；用逗号分隔单页或范围。未列出的页会被删除，重复页码会复制对应页面。</p>
+      </div>}
+      {op === 'pdf-merge' && <div>
+        <label class="field-label" for="pdf-files">选择多个 PDF 文件（2–20 个，总计最大 100 MB）</label><input id="pdf-files" type="file" accept="application/pdf,.pdf" multiple />
+        <p class="muted">合并顺序与文件选择列表顺序一致。加密或损坏的 PDF 可能无法处理。</p>
+      </div>}
+      <div class="action-row" style="margin-top:16px"><button id="pdf-process" class="primary-button" type="button">{op === 'pdf-merge' ? '合并 PDF' : '应用页面设置'}</button><button id="pdf-download" class="secondary-button" type="button" disabled>下载 PDF</button><button id="pdf-reset" class="secondary-button" type="button">重置</button></div>
+      <p id="pdf-status" role="status">请选择 PDF 文件开始。文件内容不会主动上传到服务器。</p>
+    </section>}
+
+    {op === 'pdf-image-codec' && <div class="bp-hash-switch" role="group" aria-label="切换互转方向">
+      <input id="pdf-image-direction" type="hidden" value="to-images" />
+      <button type="button" class="bp-chip is-active" data-pdf-dir="to-images">PDF→图片</button>
+      <button type="button" class="bp-chip" data-pdf-dir="to-pdf">图片→PDF</button>
+    </div>}
+
+    {op === 'pdf-image-codec' && <section id="pdf-image-workbench" class="workbench pdf-image-workbench" data-pdf-operation="pdf-image-codec" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">▦</span><div><strong>PDF 转图片</strong><small>把 PDF 页面渲染为 PNG 并打包下载，浏览器本地渲染</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>PDF 转图片</strong></div><span class="privacy-label">浏览器本地渲染</span></div>
+      <label class="field-label" for="pdf-image-file">选择 PDF 文件（最大 80 MB）</label><input id="pdf-image-file" type="file" accept="application/pdf,.pdf" />
+      <label class="field-label" for="pdf-image-pages">要导出的页码</label><input id="pdf-image-pages" type="text" placeholder="留空导出全部；例如 1,3-5" />
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0">
+        <label>缩放比例 <select id="pdf-image-scale"><option value="0.5">0.5×（较小）</option><option value="1">1×</option><option value="1.5" selected>1.5×（推荐）</option><option value="2">2×（高清）</option><option value="3">3×（超高清）</option></select></label>
+        <label>背景颜色 <select id="pdf-image-background"><option value="#ffffff">白色</option><option value="#f5f5f5">浅灰</option><option value="#000000">黑色</option></select></label>
+      </div>
+      <p class="muted">每次最多导出 50 页；单页最多 1600 万像素。所有 PNG 将打包为一个 ZIP 文件。</p>
+      <div class="action-row"><button id="pdf-image-render" class="primary-button" type="button">渲染页面</button><button id="pdf-image-download" class="secondary-button" type="button" disabled>下载 ZIP</button><button id="pdf-image-reset" class="secondary-button" type="button">重置</button></div>
+      <p id="pdf-image-status" role="status">请选择 PDF 文件开始转换；文件不会主动上传。</p>
+      <div id="pdf-image-preview" style="margin-top:16px"></div>
+    </section>}
+
+    {['excel-to-html','json-excel-codec','csv-excel-codec'].includes(op) && <section id="excel-workbench" class="workbench excel-workbench" data-excel-operation={op} style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">▦</span><div><strong>{op === 'excel-to-html' ? 'Excel 转 HTML 表格' : op === 'json-excel-codec' ? 'JSON 与 Excel 互转' : 'CSV 与 Excel 互转'}</strong><small>Excel 与 JSON、HTML 表格、CSV 互转，本地浏览器处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>{op === 'excel-to-html' ? 'Excel 转 HTML 表格' : op === 'json-excel-codec' ? 'JSON 与 Excel 互转' : 'CSV 与 Excel 互转'}</strong></div><span class="privacy-label">本地浏览器处理</span></div>
+      {(op === 'json-excel-codec' || op === 'csv-excel-codec') && <div class="bp-hash-switch" role="group" aria-label="切换互转方向">
+        <input id="excel-direction" type="hidden" value="xlsx" />
+        <button type="button" class="bp-chip is-active" data-excel-dir="xlsx">{op === 'json-excel-codec' ? 'Excel→JSON' : 'Excel→CSV'}</button>
+        <button type="button" class="bp-chip" data-excel-dir={op === 'json-excel-codec' ? 'json' : 'csv'}>{op === 'json-excel-codec' ? 'JSON→Excel' : 'CSV→Excel'}</button>
+      </div>}
+      {(op === 'excel-to-html' || op === 'json-excel-codec' || op === 'csv-excel-codec') && <div data-excel-panel="xlsx">
+        <label class="field-label" for="excel-file">选择 XLSX 文件（最大 50 MB；不支持旧版 XLS）</label><input id="excel-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        <label class="field-label" for="excel-sheet">工作表</label><select id="excel-sheet"></select>
+        <div class="action-row"><button id="excel-convert" class="primary-button" type="button">转换</button><button id="excel-copy" class="secondary-button" type="button">复制结果</button>{op === 'csv-excel-codec' && <button id="excel-download" class="secondary-button" type="button">下载 CSV</button>}</div>
+        <label class="field-label" for="excel-result">转换结果</label><textarea id="excel-result" rows="12" readonly spellcheck="false" placeholder="转换结果会显示在这里…"></textarea>
+        {op === 'excel-to-html' && <p id="excel-status" role="status">请选择 XLSX 文件开始。</p>}
+      </div>}
+      {op === 'json-excel-codec' && <div data-excel-panel="json" hidden>
+        <label class="field-label" for="excel-json">JSON 对象数组</label><textarea id="excel-json" rows="10" spellcheck="false" placeholder="[{&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot;:30}]"></textarea>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0"><label>工作表名称 <input id="excel-sheet-name" type="text" maxlength="31" value="Sheet1" /></label><label>文件名 <input id="excel-filename" type="text" value="export.xlsx" /></label></div>
+        <div class="action-row"><button id="excel-export" class="primary-button" type="button">下载 XLSX</button></div>
+      </div>}
+      {op === 'csv-excel-codec' && <div data-excel-panel="csv" hidden>
+        <label class="field-label" for="csv-file">选择 CSV 文件（最大 20 MB）</label><input id="csv-file" type="file" accept=".csv,text/csv" />
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0"><label>分隔符 <select id="csv-delimiter"><option value=",">逗号 ,</option><option value=";">分号 ;</option><option value="tab">制表符（Tab）</option><option value="|">竖线 |</option></select></label><label><input id="csv-has-header" type="checkbox" checked /> 第一行是表头</label></div>
+        <div class="action-row"><button id="csv-export" class="primary-button" type="button">下载 XLSX</button></div>
+      </div>}
+      {(op === 'json-excel-codec' || op === 'csv-excel-codec') && <p id="excel-status" role="status">请选择 XLSX 文件开始。</p>}
+    </section>}
+
+    {op === 'pdf-image-codec' && <section id="pdf-convert-workbench" class="workbench pdf-convert-workbench" data-pdf-operation="pdf-image-codec" style="display:none">
+      <div class="bp-section-head"><span class="bp-section-icon">▦</span><div><strong>图片转 PDF</strong><small>多张图片合成一个 PDF，每页一图，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>图片转 PDF</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      <label class="field-label" for="images-pdf-files">选择图片（JPG / PNG / WebP / GIF / AVIF，1–50 张，总计最大 100 MB）</label><input id="images-pdf-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple />
+      <div id="images-pdf-list" style="margin-top:16px">尚未选择图片</div>
+      <p class="muted">每页为 A4 纵向，图片按比例居中适配；用上移 / 下移调整页面顺序。</p>
+      <div class="action-row" style="margin-top:16px"><button id="images-pdf-generate" class="primary-button" type="button">生成 PDF</button><button id="images-pdf-download" class="secondary-button" type="button" disabled>下载 PDF</button></div>
+      <p id="images-pdf-status" role="status">请选择图片开始转换；图片不会主动上传。</p>
+    </section>}
+
+    {op === 'pdf-to-text' && <section id="pdf-convert-workbench" class="workbench pdf-convert-workbench" data-pdf-operation="pdf-to-text" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">≣</span><div><strong>PDF 提取文字</strong><small>按页提取 PDF 中的文字，可复制或下载，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>PDF 提取文字</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      <label class="field-label" for="pdf-text-file">选择 PDF 文件（最大 80 MB）</label><input id="pdf-text-file" type="file" accept="application/pdf,.pdf" />
+      <label class="field-label" for="pdf-text-output">提取的文字</label><textarea id="pdf-text-output" rows="12" readonly spellcheck="false" placeholder="提取的文字会显示在这里…"></textarea>
+      <div class="action-row"><button id="pdf-text-copy" class="secondary-button" type="button">复制文字</button><button id="pdf-text-download" class="primary-button" type="button" disabled>下载 .txt</button></div>
+      <p id="pdf-text-status" role="status">请选择 PDF 文件开始提取；文件不会主动上传。</p>
+    </section>}
+
+    {op === 'pdf-split' && <section id="pdf-convert-workbench" class="workbench pdf-convert-workbench" data-pdf-operation="pdf-split" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">✂</span><div><strong>PDF 拆分</strong><small>按页码范围把一个 PDF 拆成多个 PDF，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>PDF 拆分</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      <label class="field-label" for="pdf-split-file">选择 PDF 文件（最大 80 MB）</label><input id="pdf-split-file" type="file" accept="application/pdf,.pdf" />
+      <label class="field-label" for="pdf-split-ranges">页码范围</label><input id="pdf-split-ranges" type="text" placeholder="例如 1-3,5,7-9" />
+      <p class="muted">用逗号分隔单页或范围；一次最多拆分 50 个范围，总页数不超过 1000 页。</p>
+      <div class="action-row"><button id="pdf-split-generate" class="primary-button" type="button">拆分 PDF</button><button id="pdf-split-download-all" class="secondary-button" type="button" disabled>下载全部（ZIP）</button></div>
+      <div id="pdf-split-list" style="margin-top:16px"></div>
+      <p id="pdf-split-status" role="status">请选择 PDF 文件开始拆分；文件不会主动上传。</p>
+    </section>}
+
+    {op === 'docx-to-text' && <section id="doc-convert-workbench" class="workbench doc-convert-workbench" data-doc-operation="docx-to-text" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">≣</span><div><strong>Word 转文本</strong><small>上传 .docx，提取纯文本，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>Word 转文本</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      <label class="field-label" for="docx-file">选择 Word 文件（.docx，最大 20 MB）</label><input id="docx-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+      <label class="field-label" for="docx-output">提取的纯文本</label><textarea id="docx-output" rows="12" readonly spellcheck="false" placeholder="提取的文本会显示在这里…"></textarea>
+      <div class="action-row"><button id="docx-copy" class="secondary-button" type="button">复制文本</button><button id="docx-download" class="primary-button" type="button" disabled>下载 .txt</button></div>
+      <p id="docx-status" role="status">请选择 .docx 文件开始。文件内容不会主动上传到服务器。</p>
+    </section>}
+
+    {op === 'markdown-to-html' && <section id="doc-convert-workbench" class="workbench doc-convert-workbench" data-doc-operation="markdown-to-html" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">≣</span><div><strong>Markdown 转 HTML</strong><small>粘贴或上传 Markdown，左右对照预览，浏览器本地转换</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>Markdown 转 HTML</strong></div><span class="privacy-label">本地浏览器处理</span></div>
+      <div class="bp-layout">
+        <div class="bp-panel">
+          <div class="bp-panel-head"><strong>输入</strong><span>Markdown 源码</span></div>
+          <label class="field-label" for="md-input">Markdown 源码</label><textarea id="md-input" rows="10" spellcheck="false" placeholder="# 标题&#10;&#10;在这里粘贴 Markdown…"></textarea>
+          <label class="field-label" for="md-file">或上传文件（.md / .markdown / .txt，最大 20 MB）</label><input id="md-file" type="file" accept=".md,.markdown,.txt" />
+          <div class="action-row"><button id="md-convert" class="primary-button" type="button">转换</button></div>
+        </div>
+        <div class="bp-panel bp-result">
+          <div class="bp-panel-head"><strong>渲染预览</strong><span>右侧为 HTML 输出</span></div>
+          <div id="md-preview" style="min-height:120px;overflow:auto"></div>
+          <label class="field-label" for="md-output">HTML 输出</label><textarea id="md-output" rows="10" readonly spellcheck="false" placeholder="转换后的 HTML 会显示在这里…"></textarea>
+          <div class="action-row"><button id="md-copy" class="secondary-button" type="button">复制 HTML</button><button id="md-download" class="secondary-button" type="button" disabled>下载 .html</button></div>
+        </div>
+      </div>
+      <p id="md-status" role="status">输入或上传 Markdown 后点击“转换”。内容不会主动上传到服务器。</p>
+    </section>}
+
+    {op === 'txt-to-pdf' && <section id="doc-convert-workbench" class="workbench doc-convert-workbench" data-doc-operation="txt-to-pdf" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">≣</span><div><strong>TXT 转 PDF</strong><small>粘贴或上传纯文本，生成 A4 PDF，中文正常显示，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>TXT 转 PDF</strong></div><span class="privacy-label">本地浏览器处理</span></div>
+      <label class="field-label" for="txt-pdf-input">文本内容</label><textarea id="txt-pdf-input" rows="10" spellcheck="false" placeholder="在这里粘贴文本…"></textarea>
+      <label class="field-label" for="txt-pdf-file">或上传文件（.txt，最大 20 MB）</label><input id="txt-pdf-file" type="file" accept=".txt,text/plain" />
+      <div class="action-row"><button id="txt-pdf-generate" class="primary-button" type="button">生成 PDF</button><button id="txt-pdf-download" class="secondary-button" type="button" disabled>下载 PDF</button></div>
+      <p id="txt-pdf-status" role="status">输入或上传文本后点击“生成 PDF”。单次最多生成 200 页。</p>
+    </section>}
+
+    {op === 'file-editor' && <section id="file-editor-workbench" class="workbench file-editor-workbench" data-file-operation="file-editor" style="display:block">
+      <div class="bp-section-head"><span class="bp-section-icon">✎</span><div><strong>文件编辑器</strong><small>打开文本文件直接编辑，改完保存下载，浏览器本地处理</small></div></div>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>文件编辑器</strong></div><span class="privacy-label">文件在浏览器本地处理</span></div>
+      <div id="file-editor-dropzone" class="file-editor-dropzone" role="button" tabindex="0"><strong>点击选择文件，或把文件拖到这里</strong><span>常见文本文件都能打开：YAML、JSON、TOML、INI、XML、TXT、Markdown、CSV、日志、代码文件等；未列出的后缀只要是纯文本也能打开（最大 20 MB）</span></div>
+      <div class="action-row"><label class="field-label" for="file-editor-file" style="margin:0">选择文件（最大 20 MB）</label><input id="file-editor-file" type="file" /><button id="file-editor-new" class="secondary-button" type="button">新建空白文件</button></div>
+      <div id="file-editor-info" class="file-editor-info" hidden></div>
+      <div id="file-editor-view" class="file-editor-view" hidden><div id="file-editor-gutter" class="file-editor-gutter" aria-hidden="true"></div><textarea id="file-editor-textarea" class="file-editor-textarea" rows="18" spellcheck="false" wrap="off" placeholder="文件内容会显示在这里，直接编辑…"></textarea></div>
+      <label class="field-label" for="file-editor-filename">保存文件名（可改名，默认原文件名）</label><input id="file-editor-filename" type="text" placeholder="未命名.txt" />
+      <div class="action-row"><button id="file-editor-save" class="primary-button" type="button" disabled>保存并下载</button><button id="file-editor-copy" class="secondary-button" type="button" disabled>复制全文</button></div>
+      <p id="file-editor-status" role="status">请选择一个文本文件开始编辑，或点“新建空白文件”。改完点“保存并下载”，浏览器会下载改好的文件。文件内容不会主动上传到服务器。</p>
+    </section>}
+
+    {showGeneric && <section class={`workbench${hideControls ? ' hide-controls' : ''}`} data-operation={tool.operation} data-tool-name={tool.name}>
+      <div class="workbench-head"><div><span class="status-dot"></span><strong>{tool.name}</strong></div><span class="privacy-label">在浏览器中处理</span></div>
+
+      {HINTS[op] && <p class="bespoke-hint">{HINTS[op]}</p>}
+
+      {op.endsWith('-codec') && <div class="bp-hash-switch" role="group" aria-label="切换编解码方向">
+        <input id="codec-direction" type="hidden" value="encode" />
+        <button type="button" class="bp-chip is-active" data-codec-dir="encode">编码</button>
+        <button type="button" class="bp-chip" data-codec-dir="decode">解码</button>
+      </div>}
+
+      {CODEC_INFO[op] && <div class="bp-info-bar"><b>{CODEC_INFO[op]}</b><span>本地处理 · 不上传</span></div>}
+
+      {['hash-sha256', 'hash-sha1', 'hash-sha512'].includes(op) && <div class="bp-hash-switch" role="group" aria-label="切换哈希算法">
+        <a class={`bp-chip${op === 'hash-sha256' ? ' is-active' : ''}`} data-hash-link href="/tools/hash-sha256/">SHA-256</a>
+        <a class={`bp-chip${op === 'hash-sha1' ? ' is-active' : ''}`} data-hash-link href="/tools/hash-sha1/">SHA-1</a>
+        <a class={`bp-chip${op === 'hash-sha512' ? ' is-active' : ''}`} data-hash-link href="/tools/hash-sha512/">SHA-512</a>
+      </div>}
+
+      {op === 'password-gen' && <div class="bp-panel">
+        <div class="bp-panel-head"><strong>生成参数</strong><span>长度 8–64 位</span></div>
+        <div class="param-row">
+          <label class="param-field">密码长度 <output id="pw-length-value">20</output><input id="pw-length" type="range" min="8" max="64" value="20" /></label>
+          <label class="param-check"><input id="pw-upper" type="checkbox" checked /> 大写字母</label>
+          <label class="param-check"><input id="pw-lower" type="checkbox" checked /> 小写字母</label>
+          <label class="param-check"><input id="pw-digit" type="checkbox" checked /> 数字</label>
+          <label class="param-check"><input id="pw-symbol" type="checkbox" checked /> 符号</label>
+        </div>
+      </div>}
+
+      {op === 'uuid-bulk' && <div class="bp-panel">
+        <div class="bp-panel-head"><strong>生成参数</strong><span>一次最多 100 条</span></div>
+        <div class="param-row">
+          <label class="param-field">生成数量 <output id="uuid-count-value">10</output><input id="uuid-count" type="range" min="1" max="100" value="10" /></label>
+          <button id="copy-uuids" class="secondary-button" type="button">复制全部</button>
+          <button id="download-uuids" class="secondary-button" type="button">下载 .txt</button>
+        </div>
+      </div>}
+
+      {op === 'keypair-gen' && <div class="bp-section-head"><span class="bp-section-icon">⚿</span><div><strong>密钥对生成</strong><small>选择密钥类型，公钥私钥均在本地生成，不上传、不写本地存储</small></div></div>}
+
+      {op === 'keypair-gen' && <section id="keypair-bespoke" class="keypair-bespoke" aria-label="密钥对生成">
+        <div class="keypair-type-grid" role="group" aria-label="密钥类型">
+          <button type="button" class="keypair-type-card is-selected" data-keypair-type="RSA"><strong>RSA</strong><span>通用签名与加密</span><small>2048 / 3072 / 4096 位</small></button>
+          <button type="button" class="keypair-type-card" data-keypair-type="ECDSA"><strong>ECDSA</strong><span>轻量椭圆曲线签名</span><small>P-256 / P-384 / P-521</small></button>
+          <button type="button" class="keypair-type-card" data-keypair-type="Ed25519"><strong>Ed25519</strong><span>现代高速签名</span><small>无需参数</small></button>
+          <button type="button" class="keypair-type-card" data-keypair-type="ECDH"><strong>ECDH</strong><span>椭圆曲线密钥交换</span><small>P-256 / P-384 / P-521</small></button>
+          <button type="button" class="keypair-type-card" data-keypair-type="X25519"><strong>X25519</strong><span>现代密钥交换</span><small>无需参数</small></button>
+        </div>
+        <div class="keypair-params" id="keypair-params-rsa">
+          <span class="keypair-params-label">密钥位数</span>
+          <div class="keypair-option-row" role="group" aria-label="RSA 密钥位数">
+            <button type="button" class="keypair-option is-selected" data-rsa-bits="2048">2048 位</button>
+            <button type="button" class="keypair-option" data-rsa-bits="3072">3072 位</button>
+            <button type="button" class="keypair-option" data-rsa-bits="4096">4096 位</button>
+          </div>
+          <p class="muted">位数越大越安全，生成也越慢；4096 位通常需要几秒。</p>
+        </div>
+        <div class="keypair-params" id="keypair-params-curve" hidden>
+          <span class="keypair-params-label">椭圆曲线</span>
+          <div class="keypair-option-row" role="group" aria-label="椭圆曲线">
+            <button type="button" class="keypair-option is-selected" data-curve="P-256">P-256</button>
+            <button type="button" class="keypair-option" data-curve="P-384">P-384</button>
+            <button type="button" class="keypair-option" data-curve="P-521">P-521</button>
+          </div>
+          <p class="muted">曲线越大签名越长、安全性越高；P-256 最通用，P-521 强度最高。</p>
+        </div>
+        <div class="keypair-params" id="keypair-params-none" hidden>
+          <p class="muted">Ed25519 / X25519 无需额外参数，直接生成即可。</p>
+        </div>
+        <div class="keypair-actions">
+          <button id="keypair-generate" class="primary-button" type="button">生成密钥对 <span>→</span></button>
+          <span id="keypair-status" role="status">请选择密钥类型后生成</span>
+        </div>
+        <div id="keypair-results" class="keypair-results" hidden>
+          <div class="keypair-result-card">
+            <div class="keypair-result-head"><strong>公钥 <span class="keypair-format">SPKI · PEM</span></strong><span class="keypair-fp" id="keypair-pub-fp"></span></div>
+            <textarea id="keypair-public" rows="9" readonly spellcheck="false" aria-label="公钥"></textarea>
+            <div class="keypair-result-actions"><button id="keypair-copy-public" class="secondary-button" type="button">复制公钥</button><button id="keypair-download-public" class="secondary-button" type="button">下载 public-key.pem</button></div>
+          </div>
+          <div class="keypair-result-card keypair-private-card">
+            <div class="keypair-result-head"><strong>私钥 <span class="keypair-format">PKCS#8 · PEM</span></strong><span class="keypair-warn">妥善保管，切勿外泄</span></div>
+            <textarea id="keypair-private" rows="9" readonly spellcheck="false" aria-label="私钥"></textarea>
+            <div class="keypair-result-actions"><button id="keypair-copy-private" class="secondary-button" type="button">复制私钥</button><button id="keypair-download-private" class="secondary-button" type="button">下载 private-key.pem</button><button id="keypair-regenerate" class="secondary-button" type="button">重新生成</button></div>
+          </div>
+        </div>
+        <p class="muted">密钥只在当前浏览器内存里生成与保存，不上传、不写本地存储；刷新页面后消失。</p>
+      </section>}
+
+      {op !== 'keypair-gen' && <div id="tool-controls" class="tool-controls"></div>}
+
+      {!['keypair-gen','password-gen','uuid-bulk'].includes(op) && <div class={NO_OUTPUT_OPS.includes(op) ? 'bp-layout bp-layout-single' : 'bp-layout'}>
+        <div class="bp-panel">
+          <div class="bp-panel-head"><strong>输入</strong><span id="text-input-stats">0 字符 · 0 行</span></div>
+          <label class="field-label" for="tool-input">输入文本</label>
+          <textarea id="tool-input" rows="12" spellcheck="false" placeholder="在这里输入或粘贴文本…"></textarea>
+          <div class="bp-action-row"><button id="clear-tool" class="secondary-button" type="button">清空输入</button><span class="bp-note">支持直接粘贴，也可使用 Ctrl / ⌘ + Enter 运行</span></div>
+        </div>
+        {!NO_OUTPUT_OPS.includes(op) && <div class="bp-panel bp-result">
+          <div class="bp-panel-head"><strong>处理结果</strong><span id="text-output-stats">等待处理</span></div>
+          <label class="field-label output-label" for="tool-output">处理结果</label>
+          <textarea id="tool-output" rows="12" readonly spellcheck="false" placeholder="处理结果会显示在这里…"></textarea>
+          <div class="bp-action-row"><button id="copy-tool" class="secondary-button" type="button">复制结果</button><span id="output-meta" class="bp-note">结果仅在本页显示</span></div>
+        </div>}
+      </div>}
+
+      {op !== 'keypair-gen' && <div class="bp-action-row"><button id="run-tool" class="primary-button" type="button">运行工具 <span>→</span></button><span id="tool-status" role="status">等待输入</span></div>}
+
+      {op === 'jwt-decode' && <div id="jwt-cards" class="jwt-cards"><div class="jwt-card"><h3>Header</h3><pre id="jwt-header"></pre></div><div class="jwt-card"><h3>Payload</h3><pre id="jwt-payload"></pre></div><div class="jwt-card"><h3>Signature</h3><div id="jwt-signature"></div></div></div>}
+      {op === 'jwt-decode' && <div class="bp-action-row"><button id="copy-jwt" class="secondary-button" type="button">复制结果</button></div>}
+      {op === 'url-parse' && <div class="bp-kv"><table class="kv-table"><tbody id="url-table-body"></tbody></table></div>}
+      {op === 'url-parse' && <div class="bp-action-row"><button id="copy-url" class="secondary-button" type="button">复制结果</button></div>}
+      {op === 'querystring-parse' && <div class="bp-kv"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody id="qs-table-body"></tbody></table></div>}
+      {op === 'querystring-parse' && <div class="bp-action-row"><button id="copy-qs" class="secondary-button" type="button">复制结果</button></div>}
+      {op === 'querystring-build' && <div class="bp-kv"><table><thead><tr><th>参数</th><th>值（编码后）</th></tr></thead><tbody id="qs-build-body"></tbody></table></div>}
+      {op === 'querystring-build' && <div class="bp-action-row"><button id="copy-qs-build" class="secondary-button" type="button">复制结果</button></div>}
+      {op === 'unicode-inspect' && <div id="unicode-chars" class="bp-char-grid"></div>}
+      {op === 'unicode-inspect' && <div class="bp-action-row"><button id="copy-unicode" class="secondary-button" type="button">复制结果</button></div>}
+      {op === 'password-gen' && <div id="pw-list" class="pw-list"></div>}
+      {op === 'password-gen' && <p class="bp-note">每次生成 5 条，刷新页面即消失。</p>}
+      {op === 'password-strength' && <div><div class="strength-track"><div id="strength-bar" class="strength-bar"></div></div><div id="strength-verdict" class="bp-verdict"><span>强度</span><span class="bp-verdict-badge">等待输入</span></div><ul id="strength-tips" class="strength-tips"></ul><div class="bp-action-row"><button id="copy-strength" class="secondary-button" type="button">复制结果</button></div><p class="muted">这是本地启发式估算，不代表密码绝对安全。</p></div>}
+      {op === 'uuid-bulk' && <div id="uuid-list" class="uuid-list"></div>}
+      {['hash-sha256','hash-sha1','hash-sha512','hmac-sha256'].includes(op) && <div><div id="hash-big" class="hash-big"></div><div class="bp-action-row"><button id="copy-hash" class="secondary-button" type="button">复制哈希</button></div></div>}
+    </section>}
+
+    <section class="related-panel">
+      <div class="section-heading"><div><span class="eyebrow">KEEP GOING</span><h2>相关工具</h2></div><button id="example-fill" class="secondary-button" type="button">✦ 填入示例</button></div>
+      <div class="tool-grid">
+        {related.map(t => <a class="tool-card" href={`/tools/${t.slug}/`}><span class="tool-symbol">{t.name.slice(0,1)}</span><span class="tool-copy"><strong>{t.name}</strong><small>{t.description}</small></span><span class="card-arrow">→</span></a>)}
+      </div>
+    </section>
+    <section class="info-panel"><h2>使用说明</h2><p>{tool.description} 本工具优先在你的浏览器本地处理输入内容。请注意，格式转换工具对复杂或非标准输入可能需要手动检查结果。</p><p class="muted">隐私提示：此工具页面不主动上传输入文本。请不要将密码、私钥或其他敏感数据粘贴到不可信的网页中。</p></section>
+    <a class="more-link" href="/">← 浏览更多在线工具</a>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+
+      (function () {
+        var sel = document.getElementById('lab-smart-mode');
+        if (!sel) return;
+        var root = document.getElementById('image-lab-workbench');
+        var valid = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+        var v = params.get('labmode');
+        if (valid.indexOf(v) < 0) v = sel.value;
+        sel.value = v;
+        if (root) root.dataset.imageSlug = v;
+        sel.addEventListener('change', function () { var p = new URLSearchParams(location.search); p.set('labmode', sel.value); history.replaceState(null, '', location.pathname + '?' + p.toString()); if (root) root.dataset.imageSlug = sel.value; window.dispatchEvent(new CustomEvent('lab-mode-change', { detail: sel.value })); });
+      })();
+      var fill = document.getElementById('example-fill');
+      if (fill) {
+        var input = document.getElementById('tool-input');
+        if (!input) { fill.hidden = true; }
+        else fill.addEventListener('click', function () {
+          var op = (document.querySelector('.workbench') || {}).dataset ? document.querySelector('.workbench').dataset.operation : '';
+          var samples = {
+            'base64-codec': 'Hello, world!', 'base64url-codec': 'Hello, world!',
+            'binary-codec': 'Hi',
+            'password-gen': 'generate', 'uuid-bulk': 'generate' };
+          input.value = samples[op] || 'Hello, world!';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+          var runBtn = document.getElementById('run-tool');
+          if (runBtn) runBtn.click();
+        });
+      }
+    })();
+  </script>
+  <script>
+
+    (function () {
+      var root = document.querySelector('.workbench[data-operation]');
+      if (!root) return;
+      var op = root.dataset.operation || '';
+      var input = document.getElementById('tool-input');
+      var output = document.getElementById('tool-output');
+      var status = document.getElementById('tool-status');
+      var meta = document.getElementById('output-meta');
+      var runBtn = document.getElementById('run-tool');
+      if (!runBtn) return;
+      function $(id) { return document.getElementById(id); }
+      function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+      function run() { runBtn.click(); }
+      var timer = null;
+      function debounceRun(ms) { clearTimeout(timer); timer = setTimeout(run, ms == null ? 250 : ms); }
+      function copyText(text, btn, label) {
+        var done = function () { if (!btn) return; btn.textContent = '已复制 ✓'; setTimeout(function () { btn.textContent = label; }, 1200); };
+        var fail = function () { if (!btn) return; btn.textContent = '复制失败，请长按手动复制'; setTimeout(function () { btn.textContent = label; }, 2000); };
+        if (!text) { fail(); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { if (fallbackCopy(text)) done(); else fail(); });
+        else if (fallbackCopy(text)) done(); else fail();
+      }
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0';
+        ta.style.width = '2em'; ta.style.height = '2em'; ta.style.padding = '0';
+        ta.style.border = 'none'; ta.style.outline = 'none'; ta.style.boxShadow = 'none';
+        ta.style.background = 'transparent'; ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select();
+        try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
+      }
+      function downloadFile(name, text) {
+
+        var blob = new Blob([text], { type: 'application/octet-stream' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      }
+      var AUTO_RUN = [];
+      function renderBespoke() {
+        var inVal = input ? input.value : '', outVal = output ? output.value : (root.dataset.lastResult || '');
+        var done = status.textContent === '处理完成';
+        var failed = status.textContent === '处理失败';
+        var jwtH = $('jwt-header');
+        if (jwtH) {
+          var jwtP = $('jwt-payload');
+          var jwtS = $('jwt-signature');
+          if (done) {
+            try { var j = JSON.parse(outVal); jwtH.textContent = JSON.stringify(j.header, null, 2); jwtP.textContent = JSON.stringify(j.payload, null, 2); if (jwtS) jwtS.textContent = j.warning || '仅解码，不验证签名'; }
+            catch (e) { jwtH.textContent = ''; jwtP.textContent = ''; if (jwtS) jwtS.textContent = ''; }
+          } else { jwtH.textContent = ''; jwtP.textContent = ''; if (jwtS) jwtS.textContent = ''; }
+        }
+        var urlBody = $('url-table-body');
+        if (urlBody) {
+          if (!done) urlBody.innerHTML = '';
+          else {
+            try {
+              var u = JSON.parse(outVal);
+              urlBody.innerHTML = [['协议', 'protocol'], ['主机', 'host'], ['主机名', 'hostname'], ['端口', 'port'], ['路径', 'pathname'], ['查询', 'search'], ['锚点', 'hash'], ['完整地址', 'href']].map(function (pair) {
+                return '<tr><th>' + pair[0] + '</th><td>' + esc(u[pair[1]] == null ? '' : String(u[pair[1]])) + '</td></tr>';
+              }).join('');
+            } catch (e) { urlBody.innerHTML = ''; }
+          }
+        }
+        var qsBody = $('qs-table-body');
+        if (qsBody) {
+          if (!done) qsBody.innerHTML = '';
+          else {
+            try {
+              var qo = JSON.parse(outVal);
+              qsBody.innerHTML = Object.keys(qo).map(function (k) {
+                return '<tr><th>' + esc(k) + '</th><td>' + esc(String(qo[k])) + '</td></tr>';
+              }).join('');
+            } catch (e) { qsBody.innerHTML = ''; }
+          }
+        }
+        var qsBuild = $('qs-build-body');
+        if (qsBuild) {
+          if (!done) qsBuild.innerHTML = '';
+          else {
+            try {
+              var bo = JSON.parse(inVal);
+              qsBuild.innerHTML = Object.keys(bo).map(function (k) {
+                return '<tr><th>' + esc(k) + '</th><td><code>' + esc(encodeURIComponent(String(bo[k]))) + '</code></td></tr>';
+              }).join('');
+            } catch (e) { qsBuild.innerHTML = ''; }
+          }
+        }
+        var uniChars = $('unicode-chars');
+        if (uniChars) {
+          if (!done) uniChars.innerHTML = '';
+          else {
+            uniChars.innerHTML = outVal.split(/\r?\n/).filter(Boolean).map(function (line) {
+              var m = line.match(/^(.*?)\s+(U\+[0-9A-F]+)\s+UTF-16:\s*(.*)$/);
+              if (!m) return '';
+              return '<div class="bp-char-card"><span class="bp-char-glyph">' + esc(m[1]) + '</span><code>' + esc(m[2]) + '</code><small>UTF-16: ' + esc(m[3]) + '</small></div>';
+            }).join('');
+          }
+        }
+        var pwList = $('pw-list');
+        if (pwList) {
+          if (!done) pwList.innerHTML = '';
+          else pwList.innerHTML = outVal.split(/\r?\n/).filter(Boolean).map(function (p) { return '<div class="pw-row"><code>' + esc(p) + '</code><button type="button" class="secondary-button" data-copy="' + esc(p) + '">复制</button></div>'; }).join('');
+        }
+        var sBar = $('strength-bar');
+        if (sBar) {
+          if (!done) sBar.style.width = '0%';
+          else {
+            var label = (outVal.match(/强度估算：(\S+)/) || [])[1] || '';
+            var pct = ({ '很弱': 14, '较弱': 30, '一般': 50, '较强': 68, '强': 84, '很强': 100 })[label] || 0;
+            sBar.style.width = pct + '%';
+          }
+          var verdictBadge = document.querySelector('#strength-verdict .bp-verdict-badge');
+          if (verdictBadge) verdictBadge.textContent = done ? ((outVal.match(/强度估算：(\S+)/) || [])[1] || '—') : '等待输入';
+          var tips = $('strength-tips');
+          if (tips) {
+            var t = [];
+            if (inVal.length < 12) t.push('长度至少 12 位（当前 ' + inVal.length + ' 位）');
+            if (!/[a-z]/.test(inVal) || !/[A-Z]/.test(inVal)) t.push('同时包含大小写字母');
+            if (!/\d/.test(inVal)) t.push('加入数字');
+            if (!/[^A-Za-z0-9]/.test(inVal)) t.push('加入符号（如 !@#）');
+            if (!t.length) t.push('强度不错，继续保持；不要在多个网站复用同一密码。');
+            tips.innerHTML = t.slice(0, 3).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+          }
+        }
+        var uuidList = $('uuid-list');
+        if (uuidList) {
+          if (!done) uuidList.innerHTML = '';
+          else uuidList.innerHTML = outVal.split(/\r?\n/).filter(Boolean).map(function (u, i) { return '<div class="uuid-row"><span>' + (i + 1) + '</span><code>' + esc(u) + '</code><button type="button" class="secondary-button" data-copy="' + esc(u) + '">复制</button></div>'; }).join('');
+        }
+        var hashBig = $('hash-big');
+        if (hashBig) hashBig.textContent = done ? outVal : '';
+      }
+      if (status && 'MutationObserver' in window) {
+        var mo = new MutationObserver(function () { renderBespoke(); });
+        mo.observe(status, { childList: true, characterData: true, subtree: true });
+      }
+      if (input) input.addEventListener('input', function () {
+        if (AUTO_RUN.indexOf(op) >= 0) debounceRun();
+      });
+      var uuidCount = $('uuid-count');
+      if (uuidCount) uuidCount.addEventListener('input', function () { $('uuid-count-value').textContent = uuidCount.value; debounceRun(); });
+      var pwLength = $('pw-length');
+      if (pwLength) pwLength.addEventListener('input', function () { $('pw-length-value').textContent = pwLength.value; debounceRun(); });
+      ['pw-upper','pw-lower','pw-digit','pw-symbol'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', function () { debounceRun(); }); });
+      document.querySelectorAll('[data-hash-link]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          if (input.value.trim()) { e.preventDefault(); location.href = a.getAttribute('href') + '?q=' + encodeURIComponent(input.value); }
+        });
+      });
+      var dlUuids = $('download-uuids');
+      if (dlUuids) dlUuids.addEventListener('click', function () { downloadFile('uuids.txt', root.dataset.lastResult || (output ? output.value : '')); });
+      function bindCopyBtn(id, getText) {
+        var b = $(id);
+        if (b) b.addEventListener('click', function () { copyText(getText(), b, b.textContent); });
+      }
+      bindCopyBtn('copy-uuids', function () { return root.dataset.lastResult || (output ? output.value : ''); });
+      var lastText = function () { return root.dataset.lastResult || (output ? output.value : ''); };
+      bindCopyBtn('copy-hash', lastText);
+      bindCopyBtn('copy-jwt', lastText);
+      bindCopyBtn('copy-url', lastText);
+      bindCopyBtn('copy-qs', lastText);
+      bindCopyBtn('copy-qs-build', lastText);
+      bindCopyBtn('copy-unicode', lastText);
+      bindCopyBtn('copy-strength', lastText);
+      root.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-copy]') : null;
+        if (!t) return;
+        var label = t.textContent;
+        copyText(t.dataset.copy, t, label);
+      });
+      var clearBtn = $('clear-tool');
+      if (clearBtn) clearBtn.addEventListener('click', function () {
+        setTimeout(renderBespoke, 50);
+      });
+      renderBespoke();
+      try {
+        var qp = new URLSearchParams(location.search);
+        if (qp.get('q') && input && input.value.trim()) setTimeout(run, 400);
+      } catch (e) {}
+    })();
+  </script>
+  {op === 'keypair-gen' && <script>
+
+    (function () {
+      var section = document.getElementById('keypair-bespoke');
+      if (!section) return;
+      var type = 'RSA';
+      var bits = 2048;
+      var curve = 'P-256';
+      var current = { publicPem: '', privatePem: '' };
+      function $(id) { return document.getElementById(id); }
+      var status = $('keypair-status');
+      var results = $('keypair-results');
+      var generateBtn = $('keypair-generate');
+      function setStatus(t) { if (status) status.textContent = t; }
+      function cryptoOk() { return !!(window.crypto && window.crypto.subtle && window.crypto.subtle.generateKey); }
+
+      try {
+        if (cryptoOk()) {
+          crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveKey']).then(function () {}, function () {
+            var card = section.querySelector('[data-keypair-type="X25519"]');
+            if (card) card.hidden = true;
+          });
+        } else {
+          var card0 = section.querySelector('[data-keypair-type="X25519"]');
+          if (card0) card0.hidden = true;
+        }
+      } catch (e) {}
+      function arrayBufferToPem(buf, label) {
+        var bytes = new Uint8Array(buf);
+        var binary = '';
+        for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        var b64 = btoa(binary);
+        var lines = [];
+        for (var j = 0; j < b64.length; j += 64) lines.push(b64.slice(j, j + 64));
+        return '-----BEGIN ' + label + '-----\n' + lines.join('\n') + '\n-----END ' + label + '-----';
+      }
+      function sha256Hex(buf) {
+        return crypto.subtle.digest('SHA-256', buf).then(function (hash) {
+          return Array.prototype.map.call(new Uint8Array(hash), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        });
+      }
+      function copyText(text, btn) {
+        var label = btn.textContent;
+        var done = function () { btn.textContent = '已复制 ✓'; setTimeout(function () { btn.textContent = label; }, 1200); };
+        var fail = function () { btn.textContent = '复制失败，请长按手动复制'; setTimeout(function () { btn.textContent = label; }, 2000); };
+        if (!text) { fail(); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { if (fallbackCopy(text)) done(); else fail(); });
+        else if (fallbackCopy(text)) done(); else fail();
+      }
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0';
+        ta.style.width = '2em'; ta.style.height = '2em'; ta.style.padding = '0';
+        ta.style.border = 'none'; ta.style.outline = 'none'; ta.style.boxShadow = 'none';
+        ta.style.background = 'transparent'; ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select();
+        try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
+      }
+      function downloadFile(name, text) {
+
+        var blob = new Blob([text], { type: 'application/octet-stream' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      }
+      function keyAlgorithm() {
+        if (type === 'RSA') return { alg: { name: 'RSASSA-PKCS1-v1_5', modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, usages: ['sign', 'verify'] };
+        if (type === 'ECDSA') return { alg: { name: 'ECDSA', namedCurve: curve }, usages: ['sign', 'verify'] };
+        if (type === 'Ed25519') return { alg: { name: 'Ed25519' }, usages: ['sign', 'verify'] };
+        if (type === 'ECDH') return { alg: { name: 'ECDH', namedCurve: curve }, usages: ['deriveKey', 'deriveBits'] };
+        return { alg: { name: 'X25519' }, usages: ['deriveKey', 'deriveBits'] };
+      }
+      function paramText() {
+        if (type === 'RSA') return 'RSA ' + bits + ' 位';
+        if (type === 'ECDSA' || type === 'ECDH') return type + ' ' + curve;
+        return type;
+      }
+      async function generate() {
+        if (!cryptoOk()) { setStatus('当前环境不支持 Web Crypto（需要 HTTPS 或 localhost），无法生成密钥'); return; }
+        generateBtn.disabled = true;
+        setStatus('正在生成' + paramText() + '密钥对…（参数越大越慢）');
+        results.hidden = true;
+        try {
+          var spec = keyAlgorithm();
+          var pair = await crypto.subtle.generateKey(spec.alg, true, spec.usages);
+          var pubBuf = await crypto.subtle.exportKey('spki', pair.publicKey);
+          var privBuf = await crypto.subtle.exportKey('pkcs8', pair.privateKey);
+          var pubPem = arrayBufferToPem(pubBuf, 'PUBLIC KEY');
+          var privPem = arrayBufferToPem(privBuf, 'PRIVATE KEY');
+          current = { publicPem: pubPem, privatePem: privPem };
+          $('keypair-public').value = pubPem;
+          $('keypair-private').value = privPem;
+          var fp = await sha256Hex(pubBuf);
+          $('keypair-pub-fp').textContent = 'SHA-256 指纹：' + fp.slice(0, 16) + '…' + fp.slice(-8);
+          results.hidden = false;
+          setStatus(paramText() + '密钥对已生成（仅保存在本页内存中）');
+        } catch (e) {
+          setStatus('生成失败：' + (e && e.message ? e.message : '当前浏览器不支持该密钥类型'));
+        } finally {
+          generateBtn.disabled = false;
+        }
+      }
+      section.querySelectorAll('[data-keypair-type]').forEach(function (card) {
+        card.addEventListener('click', function () {
+          type = card.dataset.keypairType;
+          section.querySelectorAll('[data-keypair-type]').forEach(function (c) { c.classList.toggle('is-selected', c === card); });
+          $('keypair-params-rsa').hidden = type !== 'RSA';
+          $('keypair-params-curve').hidden = !(type === 'ECDSA' || type === 'ECDH');
+          $('keypair-params-none').hidden = !(type === 'Ed25519' || type === 'X25519');
+          setStatus('已选择' + type + '，点击“生成密钥对”开始生成');
+        });
+      });
+      section.querySelectorAll('[data-rsa-bits]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          bits = Number(btn.dataset.rsaBits) || 2048;
+          section.querySelectorAll('[data-rsa-bits]').forEach(function (b) { b.classList.toggle('is-selected', b === btn); });
+        });
+      });
+      section.querySelectorAll('[data-curve]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          curve = btn.dataset.curve || 'P-256';
+          section.querySelectorAll('[data-curve]').forEach(function (b) { b.classList.toggle('is-selected', b === btn); });
+        });
+      });
+      generateBtn.addEventListener('click', generate);
+      var regen = $('keypair-regenerate');
+      if (regen) regen.addEventListener('click', generate);
+      var cp = $('keypair-copy-public');
+      if (cp) cp.addEventListener('click', function () { if (current.publicPem) copyText(current.publicPem, cp); });
+      var cpr = $('keypair-copy-private');
+      if (cpr) cpr.addEventListener('click', function () { if (current.privatePem) copyText(current.privatePem, cpr); });
+      var dp = $('keypair-download-public');
+      if (dp) dp.addEventListener('click', function () { if (current.publicPem) downloadFile('public-key.pem', current.publicPem); });
+      var dpr = $('keypair-download-private');
+      if (dpr) dpr.addEventListener('click', function () { if (current.privatePem) downloadFile('private-key.pem', current.privatePem); });
+      if (!cryptoOk()) { setStatus('当前环境不支持 Web Crypto（需要 HTTPS 或 localhost），无法生成密钥'); generateBtn.disabled = true; }
+    })();
+  </script>}
+  {showGeneric && <script type="module" src="/scripts/tool-engine.js"></script>}
+  {op === 'image-lab' && <script type="module" src="/scripts/image-lab.js"></script>}
+  {['image-base64-codec','svg-to-png','image-overlay'].includes(op) && <script type="module" src="/scripts/media-tools.js"></script>}
+  {['pdf-merge','pdf-page-editor'].includes(op) && <script src="../../scripts/pdf-tools.js"></script>}
+  {op === 'pdf-image-codec' && <script src="../../scripts/pdf-render.js"></script>}
+  {['pdf-to-text','pdf-split','pdf-image-codec'].includes(op) && <script src="../../scripts/pdf-convert.js"></script>}
+  {['docx-to-text','markdown-to-html','txt-to-pdf'].includes(op) && <script src="../../scripts/doc-convert.js"></script>}
+  {op === 'file-editor' && <script src="../../scripts/file-editor.js"></script>}
+  {['excel-to-html','json-excel-codec','csv-excel-codec'].includes(op) && <script src="../../scripts/excel-tools.js"></script>}
+  {isBarcode && <script src="../../scripts/barcode-tools.js"></script>}
+</BaseLayout>
